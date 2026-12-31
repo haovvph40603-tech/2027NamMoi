@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#04060d">
   <title>Chúc mừng năm mới 2027</title>
-  <link rel="stylesheet" href="style.css?v=5">
+  <link rel="stylesheet" href="style.css?v=6">
 </head>
 <body>
   <canvas id="skyCanvas" aria-label="Bầu trời pháo hoa mừng năm mới 2027"></canvas>
@@ -43,6 +43,7 @@
 
     <section id="finalCountdownView" class="final-countdown-view hidden" aria-live="assertive">
       <span id="finalNumber" class="final-number">10</span>
+      <p id="finalAudioHint" class="final-audio-hint hidden">Chạm màn hình để bật nhạc!</p>
     </section>
 
     <section id="newYearView" class="newyear-view hidden">
@@ -81,7 +82,7 @@
         <input type="checkbox" id="chkSfx" checked>
       </div>
       <div class="toggle-row">
-        <span>Nhạc Auld Lang Syne</span>
+        <span>Nhạc giao thừa</span>
         <input type="checkbox" id="chkBgm" checked>
       </div>
       <div class="toggle-row">
@@ -100,6 +101,31 @@
         <button id="btnPreviewFinal" class="chip-btn primary" type="button">Đếm thử 10s</button>
         <button id="btnSalvo" class="chip-btn" type="button">Bắn loạt cao trào</button>
         <button id="btnResetTimer" class="chip-btn" type="button">Về giờ thật</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title">Nhạc 10 giây đếm ngược</div>
+      <div class="toggle-row">
+        <span>Chỉ nổi nhạc từ 10s cuối</span>
+        <input type="checkbox" id="chkBgmCountdownOnly" checked>
+      </div>
+      <p class="drawer-note">
+        Không kèm MP3 bản quyền. Đặt file <code>happy-new-year.mp3</code> cùng thư mục repo, hoặc chọn file tạm từ máy để thử ngay.
+      </p>
+      <label class="file-btn">
+        Chọn file nhạc (.mp3 / .m4a)
+        <input type="file" id="bgmFileInput" accept="audio/*,.mp3,.m4a,.wav,.ogg">
+      </label>
+      <div id="bgmStatus" class="portrait-status">Đang kiểm tra file nhạc...</div>
+      <div class="inline-field">
+        <label for="bgmStartSec">Bắt đầu từ giây:</label>
+        <input type="number" id="bgmStartSec" min="0" max="600" step="0.5" value="0">
+      </div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btnTestBgm" class="chip-btn primary" type="button">Nghe thử nhạc</button>
+        <button id="btnStopBgm" class="chip-btn" type="button">Dừng</button>
+        <button id="btnClearBgm" class="chip-btn" type="button" disabled>Bỏ file chọn</button>
       </div>
     </div>
 
@@ -132,9 +158,10 @@
   </aside>
 
   <div id="toast" class="toast hidden" role="status"></div>
+  <audio id="countdownAudio" preload="auto" playsinline></audio>
 
-  <script src="config.js?v=5"></script>
-  <script src="portraits_data.js?v=5"></script>
-  <script src="app.js?v=5"></script>
+  <script src="config.js?v=6"></script>
+  <script src="portraits_data.js?v=6"></script>
+  <script src="app.js?v=6"></script>
 </body>
 </html>

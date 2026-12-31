@@ -1,20 +1,22 @@
-# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v5)
+# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v6)
 
-Đã sửa các lỗi âm thanh, pháo hoa chân dung, phản chiếu mặt hồ, chụp ảnh và UI mobile trên iPhone/Safari & PC. Giữ nguyên 3 chân dung nét mảnh (397 nét) trong `portraits_data.js`.
+Nâng cấp phần **nhạc nổi đúng lúc 10 giây đếm ngược**, giữ nguyên 100% 3 chân dung nét mảnh (397 nét) từ bản v3/v5 và toàn bộ bản vá âm thanh, mặt hồ, chụp ảnh, UI mobile.
 
-## Các lỗi đã sửa ở bản v5
-1. **Nhạc *Auld Lang Syne* không còn bị khựng khi chạm bắn liên tục**: `AudioEngine.unlock()` không reset timer BGM khi nhạc đang chạy.
-2. **Nhạc tự hồi phục sau khi chuyển tab / khóa màn hình iPhone**: xử lý thêm trạng thái `interrupted` của Web Audio iOS và khởi động lại loop trong `visibilitychange`.
-3. **Chống rè/vỡ tiếng loa điện thoại**: thêm `DynamicsCompressorNode` + `masterGain` cho toàn bộ SFX & BGM khi bắn loạt cao trào.
-4. **Đồng bộ nút Loa với 2 checkbox SFX/BGM**: bấm `🔇` khi cả 2 checkbox đang tắt sẽ bật lại thay vì đảo nhầm sang mute.
-5. **Chân dung nổi bật hơn khi giao thừa**: khi đang hiện chân dung, pháo tự động dạt sang 2 bên rìa và giảm tần suất để giữ nền trời giữa tối sạch; chân dung đầu sau 00:00 dời từ `3.2s` sang `4.8s`; nét vẽ ngắn (mắt/mày/miệng) vẽ mượt từng đoạn thay vì bật cục đột ngột.
-6. **Sửa `Đếm thử 10s`, `Về giờ thật` và `lien_hoan`**: đồng bộ view ngay khi bấm (không dính chữ 2027), không nổ lặp 11 quả khi reset sau 00:00, và chuyển `lien_hoan` sang `scheduleShowTimer`.
-7. **Sửa mặt hồ & Safari iOS**: vẽ phủ biên (`shift - 8`, `W + 16`) hết hở mép đen 2 bên; ép nguyên tọa độ cắt `drawImage`.
-8. **Sửa nút Chụp ảnh (`📷`)**: tôn trọng công tắc ẩn/hiện chữ và mode thực tế, chuyển sang `toBlob()` + hỗ trợ Share Sheet trên mobile.
-9. **Sửa hiệu ứng & màn nhỏ**: đồng bộ nhịp nổ `Quạt 5 tia` (tôn trọng độ cao chạm), pha nhấp nháy độc lập cho từng hạt `strobe`, bổ sung `100dvh`, thu gọn `2027` trên màn `<= 420px` tránh sát nút `📷`, nâng giới hạn tải ảnh chân dung lên 8 ảnh khớp bộ đọc.
-10. **Chuẩn hóa cache `?v=5`** và làm sạch chữ kỹ thuật trong menu.
+## Điểm mới ở bản v6
+1. **Nhạc chỉ nổi từ 10 giây cuối (`bgmMode: "countdown"`):** trước `23:59:50` bầu trời yên tĩnh (vẫn có tiếng pháo khi chạm), đến đúng 10s cuối nhạc tự dâng lên. Có thể gạt tắt trong menu `☰` nếu muốn nghe nền liên tục như v5.
+2. **Hỗ trợ phát file nhạc riêng (`happy-new-year.mp3`):**
+   - Không kèm MP3 bản quyền sẵn trong ZIP.
+   - Đặt file `happy-new-year.mp3` cùng thư mục với `index.html` trên GitHub Pages, hoặc bấm **Chọn file nhạc (.mp3 / .m4a)** trong menu `☰` để nạp tạm nghe thử trên máy.
+   - Chỉnh `countdownAudioStartSec` (hoặc ô **Bắt đầu từ giây** trong menu) để câu điệp khúc *"Happy New Year"* rơi chuẩn vào giây `00:00`.
+3. **Nhạc mặc định không lo thiếu file:** nếu chưa có `happy-new-year.mp3`, web tự phát **hợp âm dâng nhịp 10s cuối (giọng F trưởng)** -> bùng chord chào năm mới -> nối thẳng vào **`Auld Lang Syne`** ở `00:00` (không bao giờ phát chồng 2 bài lên nhau).
+4. **Hạn chế bị chặn Autoplay trên iPhone/Safari:** tự mồi quyền `<audio>` từ cú chạm đầu tiên; nếu tới `23:59:50` vẫn chưa chạm lần nào thì hiện gợi ý **"Chạm màn hình để bật nhạc!"** ngay dưới số đếm ngược để bấm bù giây chính xác.
 
 ## Cách đưa lên GitHub Pages
-Upload đúng **6 file ở thư mục gốc ZIP** (không dùng tên `index_3.html` hay `portraits_data_2.js`):
+Upload đè đủ **6 file ở thư mục gốc ZIP**:
 `index.html`, `style.css`, `config.js`, `portraits_data.js`, `app.js`, `README.md`.
-Nếu Safari còn giữ cache cũ, mở kèm `?v=5`.
+(Tùy chọn: nếu muốn nhạc riêng khi gửi link cho người khác, upload thêm file MP3 trùng tên với `countdownAudioSrc` trong `config.js` cùng thư mục gốc.)
+Mở lại trên iPhone/Safari kèm `?v=6` để bỏ cache cũ.
+
+## Lưu ý thực tế trước giao thừa
+- Trên iPhone/Safari, bắt buộc **chạm màn hình ít nhất 1 lần trước 23:59:50** (để loa đổi sang `🔊`) thì trình duyệt mới cho tự phát nhạc lúc vào 10s cuối.
+- `countdownAudioVolume` và fade-in chỉ có tác dụng trên PC/Android vì iOS Safari khóa quyền chỉnh volume bằng code (âm lượng lấy theo nút cứng trên iPhone).

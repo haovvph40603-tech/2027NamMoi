@@ -499,3 +499,41 @@ html, body {
     font-size: 1.12rem;
   }
 }
+
+/* Final 10s autoplay cue when user hasn't tapped before 23:59:50 */
+.final-audio-hint {
+  margin-top: 14px;
+  font-size: 0.86rem;
+  letter-spacing: 0.08em;
+  color: var(--gold);
+  text-shadow: 0 2px 12px rgba(0, 0, 0, 0.78);
+  animation: pulseHint 1.2s ease-in-out infinite;
+}
+
+@keyframes pulseHint {
+  0%, 100% { opacity: 0.52; transform: scale(0.98); }
+  50% { opacity: 1; transform: scale(1.02); }
+}
+
+.inline-field {
+  margin-top: 8px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 0.78rem;
+  color: var(--muted);
+}
+
+.inline-field input[type="number"] {
+  width: 82px;
+  padding: 5px 8px;
+  border-radius: 8px;
+  border: 1px solid rgba(255, 224, 154, 0.25);
+  background: rgba(255, 255, 255, 0.06);
+  color: var(--text);
+  font-size: 0.8rem;
+  text-align: right;
+  user-select: text;
+  -webkit-user-select: text;
+}
