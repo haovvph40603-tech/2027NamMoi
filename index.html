@@ -1,0 +1,139 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="theme-color" content="#04060d">
+  <title>Chúc mừng năm mới 2027</title>
+  <link rel="stylesheet" href="style.css?v=4">
+</head>
+<body>
+  <canvas id="skyCanvas" aria-label="Bầu trời pháo hoa mừng năm mới 2027"></canvas>
+
+  <!-- Lớp tiêu đề / đếm ngược tối giản -->
+  <main id="centerOverlay" class="center-overlay">
+    <section id="countdownView" class="countdown-view">
+      <p id="countdownLabel" class="countdown-label">ĐẾM NGƯỢC GIAO THỪA 2027</p>
+      <div class="timer-grid" aria-live="polite">
+        <div class="timer-unit">
+          <span id="days" class="timer-num">00</span>
+          <span class="timer-cap">Ngày</span>
+        </div>
+        <span class="timer-sep">:</span>
+        <div class="timer-unit">
+          <span id="hours" class="timer-num">00</span>
+          <span class="timer-cap">Giờ</span>
+        </div>
+        <span class="timer-sep">:</span>
+        <div class="timer-unit">
+          <span id="minutes" class="timer-num">00</span>
+          <span class="timer-cap">Phút</span>
+        </div>
+        <span class="timer-sep">:</span>
+        <div class="timer-unit">
+          <span id="seconds" class="timer-num">00</span>
+          <span class="timer-cap">Giây</span>
+        </div>
+      </div>
+      <p class="tap-hint">Chạm vào bầu trời để bắn pháo hoa & bật âm thanh</p>
+    </section>
+
+    <section id="finalCountdownView" class="final-countdown-view hidden" aria-live="assertive">
+      <span id="finalNumber" class="final-number">10</span>
+    </section>
+
+    <section id="newYearView" class="newyear-view hidden">
+      <div class="ny-year">2027</div>
+      <h1 id="nyTitle" class="ny-title">Chúc mừng năm mới 2027</h1>
+      <p id="nySubtitle" class="ny-subtitle">Chúc một năm mới bình an, rực rỡ và mọi điều như ý.</p>
+      <p id="nySignature" class="ny-signature hidden"></p>
+    </section>
+  </main>
+
+  <!-- Nút điều khiển nổi siêu gọn ở góc -->
+  <header id="topBar" class="top-bar">
+    <button id="btnAudio" class="icon-btn" type="button" aria-label="Bật hoặc tắt âm thanh" title="Âm thanh">
+      <span id="audioIcon">🔇</span>
+    </button>
+    <div class="top-right-actions">
+      <button id="btnSnap" class="icon-btn" type="button" aria-label="Chụp ảnh bầu trời pháo hoa" title="Chụp ảnh">📷</button>
+      <button id="btnMenu" class="icon-btn" type="button" aria-label="Mở bảng điều khiển" title="Tùy chỉnh">☰</button>
+    </div>
+  </header>
+
+  <!-- Bảng tùy chỉnh gọn nhẹ (mặc định ẩn) -->
+  <aside id="drawer" class="drawer hidden" aria-label="Bảng tùy chỉnh pháo hoa">
+    <div class="drawer-head">
+      <strong>Điều khiển 2027</strong>
+      <button id="btnCloseDrawer" class="close-btn" type="button" aria-label="Đóng">✕</button>
+    </div>
+
+    <div class="drawer-section">
+      <div class="toggle-row">
+        <span>Tự bắn pháo hoa</span>
+        <input type="checkbox" id="chkAutoShow" checked>
+      </div>
+      <div class="toggle-row">
+        <span>Tiếng pháo nổ</span>
+        <input type="checkbox" id="chkSfx" checked>
+      </div>
+      <div class="toggle-row">
+        <span>Nhạc Auld Lang Syne</span>
+        <input type="checkbox" id="chkBgm" checked>
+      </div>
+      <div class="toggle-row">
+        <span>Phản chiếu mặt hồ</span>
+        <input type="checkbox" id="chkWater" checked>
+      </div>
+      <div class="toggle-row">
+        <span>Ẩn/hiện chữ giữa màn</span>
+        <input type="checkbox" id="chkShowText" checked>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title">Chế độ nhanh</div>
+      <div class="btn-row">
+        <button id="btnPreviewFinal" class="chip-btn primary" type="button">Đếm thử 10s</button>
+        <button id="btnSalvo" class="chip-btn" type="button">Bắn loạt cao trào</button>
+        <button id="btnResetTimer" class="chip-btn" type="button">Về giờ thật</button>
+      </div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title">16 kiểu pháo hoa (chạm để bắn)</div>
+      <div id="typeGrid" class="type-grid"></div>
+    </div>
+
+    <div class="drawer-section">
+      <div class="section-title">Pháo hoa chân dung</div>
+      <p class="drawer-note">
+        Đã nhúng sẵn 3 chân dung nét mảnh (397 nét), vẽ bằng <code>source-over</code> để không lóa trên iPhone/Safari. Vẫn có thể tải ảnh mới lên để thay thế.
+      </p>
+      <label class="file-btn">
+        Chọn ảnh chân dung
+        <input type="file" id="portraitInput" accept="image/*" multiple>
+      </label>
+      <div id="portraitStatus" class="portrait-status">Chưa có ảnh nào.</div>
+      <div id="portraitList" class="portrait-list"></div>
+      <div class="btn-row" style="margin-top:8px;">
+        <button id="btnFirePortrait" class="chip-btn primary" type="button" disabled>Bắn chân dung</button>
+        <button id="btnExportPortraits" class="chip-btn" type="button" disabled>Tải portraits_data.js</button>
+        <button id="btnClearPortraits" class="chip-btn" type="button" disabled>Xóa</button>
+      </div>
+      <div class="slider-row">
+        <label for="edgeSensitivity">Ngưỡng nét: <span id="edgeVal">48</span></label>
+        <input type="range" id="edgeSensitivity" min="20" max="95" value="48">
+      </div>
+    </div>
+  </aside>
+
+  <div id="toast" class="toast hidden" role="status"></div>
+
+  <script src="config.js?v=4"></script>
+  <script src="portraits_data.js?v=4"></script>
+  <script src="app.js?v=4"></script>
+</body>
+</html>
