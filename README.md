@@ -1,19 +1,20 @@
-# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v4 — Đã gộp 3 chân dung sạch)
+# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v5)
 
-Bản này gộp trọn bộ đa file (`config.js` riêng, 16 kiểu pháo hoa, phản chiếu mặt hồ, nhạc *Auld Lang Syne* Web Audio) với **3 chân dung nét viền sạch** (397 nét gốc từ `v3`) và đã vá toàn bộ lỗi tương thích & đè chữ:
+Đã sửa các lỗi âm thanh, pháo hoa chân dung, phản chiếu mặt hồ, chụp ảnh và UI mobile trên iPhone/Safari & PC. Giữ nguyên 3 chân dung nét mảnh (397 nét) trong `portraits_data.js`.
 
-## Đã sửa & nâng cấp
-- **Nhúng sẵn 3 chân dung nét viền sạch** trong `portraits_data.js`:
-  1. `Cặp đôi áo nỉ` (80 nét)
-  2. `Bạn nữ áo kẻ` (163 nét)
-  3. `Cặp đôi mũ nồi` (154 nét)
-- **Tương thích cả 2 định dạng nét** (`normalizePortraits`): đọc mượt cả mảng lồng `[[x, y], ...]` lẫn mảng phẳng `[x, y, ...]` từ bản `v3`.
-- **Chống đè chữ trên iPhone & PC**: khi sang giao thừa 00:00, cụm chữ *"Chúc mừng năm mới 2027"* tự gom gọn lên cao; hàm bắn chân dung tự đo chiều cao chữ và kẹp tọa độ gọn trong vùng trời trống phía dưới (giảm `driftY` từ `4.5` xuống `1.4`), đồng thời thêm vòng tia khung ngoài & tối đa 130 đốm vàng thưa (95 trên điện thoại) dọc theo đường viền.
-- **Vá lỗi Safari iOS**: kẹp kích thước canvas `>= 1` và kẹp chiều cao vùng cắt `drawImage` ở mặt hồ để tránh lỗi mất phản chiếu trên WebKit.
-- **Nút bắn nhanh từng chân dung** trong menu `☰` để test riêng từng tấm trước 00:00.
-- **Chống cache (`?v=4`)** gắn sẵn trong `index.html`.
+## Các lỗi đã sửa ở bản v5
+1. **Nhạc *Auld Lang Syne* không còn bị khựng khi chạm bắn liên tục**: `AudioEngine.unlock()` không reset timer BGM khi nhạc đang chạy.
+2. **Nhạc tự hồi phục sau khi chuyển tab / khóa màn hình iPhone**: xử lý thêm trạng thái `interrupted` của Web Audio iOS và khởi động lại loop trong `visibilitychange`.
+3. **Chống rè/vỡ tiếng loa điện thoại**: thêm `DynamicsCompressorNode` + `masterGain` cho toàn bộ SFX & BGM khi bắn loạt cao trào.
+4. **Đồng bộ nút Loa với 2 checkbox SFX/BGM**: bấm `🔇` khi cả 2 checkbox đang tắt sẽ bật lại thay vì đảo nhầm sang mute.
+5. **Chân dung nổi bật hơn khi giao thừa**: khi đang hiện chân dung, pháo tự động dạt sang 2 bên rìa và giảm tần suất để giữ nền trời giữa tối sạch; chân dung đầu sau 00:00 dời từ `3.2s` sang `4.8s`; nét vẽ ngắn (mắt/mày/miệng) vẽ mượt từng đoạn thay vì bật cục đột ngột.
+6. **Sửa `Đếm thử 10s`, `Về giờ thật` và `lien_hoan`**: đồng bộ view ngay khi bấm (không dính chữ 2027), không nổ lặp 11 quả khi reset sau 00:00, và chuyển `lien_hoan` sang `scheduleShowTimer`.
+7. **Sửa mặt hồ & Safari iOS**: vẽ phủ biên (`shift - 8`, `W + 16`) hết hở mép đen 2 bên; ép nguyên tọa độ cắt `drawImage`.
+8. **Sửa nút Chụp ảnh (`📷`)**: tôn trọng công tắc ẩn/hiện chữ và mode thực tế, chuyển sang `toBlob()` + hỗ trợ Share Sheet trên mobile.
+9. **Sửa hiệu ứng & màn nhỏ**: đồng bộ nhịp nổ `Quạt 5 tia` (tôn trọng độ cao chạm), pha nhấp nháy độc lập cho từng hạt `strobe`, bổ sung `100dvh`, thu gọn `2027` trên màn `<= 420px` tránh sát nút `📷`, nâng giới hạn tải ảnh chân dung lên 8 ảnh khớp bộ đọc.
+10. **Chuẩn hóa cache `?v=5`** và làm sạch chữ kỹ thuật trong menu.
 
 ## Cách đưa lên GitHub Pages
-1. Giải nén file ZIP.
-2. Upload đè toàn bộ 6 file (`index.html`, `style.css`, `config.js`, `portraits_data.js`, `app.js`, `README.md`) vào thư mục gốc của repo GitHub Pages.
-3. Chờ 1–2 phút rồi mở lại link trên iPhone/PC (nếu Safari còn giữ cache cũ, thêm `?v=4` vào cuối URL).
+Upload đúng **6 file ở thư mục gốc ZIP** (không dùng tên `index_3.html` hay `portraits_data_2.js`):
+`index.html`, `style.css`, `config.js`, `portraits_data.js`, `app.js`, `README.md`.
+Nếu Safari còn giữ cache cũ, mở kèm `?v=5`.

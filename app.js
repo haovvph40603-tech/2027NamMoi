@@ -237,6 +237,7 @@
   // ---------- WEB AUDIO ENGINE (SFX + AULD LANG SYNE) ----------
   const AudioEngine = (() => {
     let ac = null;
+    let outNode = null;
     let noiseBuffer = null;
     let bgmTimer = null;
     let noteIndex = 0;
@@ -266,22 +267,42 @@
         const AC = window.AudioContext || window.webkitAudioContext;
         if (!AC) return null;
         ac = new AC();
+        // Gentle master limiter so salvos do not clip iPhone speakers
+        const masterGain = ac.createGain();
+        masterGain.gain.value = 0.88;
+        if (ac.createDynamicsCompressor) {
+          const comp = ac.createDynamicsCompressor();
+          comp.threshold.value = -14;
+          comp.knee.value = 18;
+          comp.ratio.value = 6;
+          comp.attack.value = 0.004;
+          comp.release.value = 0.18;
+          comp.connect(masterGain);
+          masterGain.connect(ac.destination);
+          outNode = comp;
+        } else {
+          masterGain.connect(ac.destination);
+          outNode = masterGain;
+        }
         // create 1.5s white noise buffer
         const len = Math.floor(ac.sampleRate * 1.5);
         noiseBuffer = ac.createBuffer(1, len, ac.sampleRate);
         const data = noiseBuffer.getChannelData(0);
         for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
       }
-      if (ac.state === "suspended") ac.resume().catch(() => {});
+      if (ac.state !== "running") ac.resume().catch(() => {});
       return ac;
     }
 
     function unlock() {
+      const wasUnlocked = audioUnlocked;
       const ctxA = ensure();
       if (!ctxA) return;
       audioUnlocked = true;
       updateAudioIcon();
-      syncBgmLoop();
+      if (!wasUnlocked || bgmTimer === null) {
+        syncBgmLoop();
+      }
       tapHint && tapHint.classList.add("faded");
     }
 
@@ -299,7 +320,7 @@
       gain.gain.setValueAtTime(0.0001, now);
       gain.gain.linearRampToValueAtTime(0.032, now + 0.08);
       gain.gain.exponentialRampToValueAtTime(0.0001, now + 0.42);
-      src.connect(bp); bp.connect(gain); gain.connect(ac.destination);
+      src.connect(bp); bp.connect(gain); gain.connect(outNode);
       src.start(now); src.stop(now + 0.44);
     }
 
@@ -316,7 +337,7 @@
       const og = ac.createGain();
       og.gain.setValueAtTime(vol * 0.7, now);
       og.gain.exponentialRampToValueAtTime(0.0001, now + 0.36);
-      osc.connect(og); og.connect(ac.destination);
+      osc.connect(og); og.connect(outNode);
       osc.start(now); osc.stop(now + 0.38);
 
       // Air burst
@@ -329,7 +350,7 @@
       const ng = ac.createGain();
       ng.gain.setValueAtTime(vol, now);
       ng.gain.exponentialRampToValueAtTime(0.0001, now + rand(0.45, 0.75));
-      src.connect(lp); lp.connect(ng); ng.connect(ac.destination);
+      src.connect(lp); lp.connect(ng); ng.connect(outNode);
       src.start(now); src.stop(now + 0.8);
     }
 
@@ -347,7 +368,7 @@
         g.gain.setValueAtTime(0.0001, t);
         g.gain.linearRampToValueAtTime(rand(0.025, 0.055), t + 0.006);
         g.gain.exponentialRampToValueAtTime(0.0001, t + rand(0.03, 0.075));
-        src.connect(hp); hp.connect(g); g.connect(ac.destination);
+        src.connect(hp); hp.connect(g); g.connect(outNode);
         src.start(t); src.stop(t + 0.085);
       }
     }
@@ -362,11 +383,12 @@
       g.gain.setValueAtTime(0.0001, now);
       g.gain.linearRampToValueAtTime(0.09, now + 0.012);
       g.gain.exponentialRampToValueAtTime(0.0001, now + 0.25);
-      osc.connect(g); g.connect(ac.destination);
+      osc.connect(g); g.connect(outNode);
       osc.start(now); osc.stop(now + 0.27);
     }
 
     function playBgmNote() {
+      bgmTimer = null;
       if (!audioUnlocked || masterMuted || !bgmEnabled || !ac || document.hidden) return;
       const [midi, beats] = AULD[noteIndex % AULD.length];
       noteIndex = (noteIndex + 1) % AULD.length;
@@ -393,7 +415,7 @@
 
         o1.connect(g);
         o2.connect(g2); g2.connect(g);
-        g.connect(ac.destination);
+        g.connect(outNode);
         o1.start(now); o2.start(now);
         o1.stop(now + Math.max(0.5, dur * 1.2));
         o2.stop(now + Math.max(0.5, dur * 1.2));
@@ -402,14 +424,31 @@
       bgmTimer = setTimeout(playBgmNote, beats * beatMs);
     }
 
-    function syncBgmLoop() {
-      clearTimeout(bgmTimer);
-      if (audioUnlocked && !masterMuted && bgmEnabled) {
+    function syncBgmLoop(forceRestart = false) {
+      if (!audioUnlocked || masterMuted || !bgmEnabled || document.hidden) {
+        if (bgmTimer !== null) {
+          clearTimeout(bgmTimer);
+          bgmTimer = null;
+        }
+        return;
+      }
+      if (forceRestart && bgmTimer !== null) {
+        clearTimeout(bgmTimer);
+        bgmTimer = null;
+      }
+      if (bgmTimer === null) {
         bgmTimer = setTimeout(playBgmNote, 260);
       }
     }
 
-    return { unlock, launchWhoosh, boom, crackle, chimeTick, syncBgmLoop };
+    function resumeFromVisibility() {
+      if (audioUnlocked && ac && ac.state !== "running") {
+        ac.resume().catch(() => {});
+      }
+      syncBgmLoop();
+    }
+
+    return { unlock, launchWhoosh, boom, crackle, chimeTick, syncBgmLoop, resumeFromVisibility };
   })();
 
   function updateAudioIcon() {
@@ -461,6 +500,7 @@
     }
     p.trail = p.trailLen ? [] : null;
     p.maxLife = p.life;
+    p.phase = Math.random() * Math.PI * 2;
     particles.push(p);
   }
 
@@ -473,18 +513,22 @@
     if (type === "quat_5_tia" && !opts.singleFan) {
       // Launch synchronized 5-shell fan volley
       const basePal = pick(PALETTES);
+      const baseY = opts.ty != null
+        ? Math.min(HORIZON_Y * 0.44, Math.max(HORIZON_Y * 0.16, opts.ty))
+        : HORIZON_Y * rand(0.22, 0.34);
       for (let i = 0; i < 5; i++) {
         const frac = (i - 2) / 2; // -1 .. 1
         const tx = W * 0.5 + frac * Math.min(W * 0.34, 280);
-        const ty = HORIZON_Y * rand(0.22, 0.38) + Math.abs(frac) * 28;
+        const ty = baseY + Math.abs(frac) * 26;
         spawnRocket({
           sx: W * 0.5 + frac * 34,
           tx,
           ty,
+          travelTime: 0.88,
           type: "mau_don",
           palette: basePal,
           singleFan: true,
-          power: 0.82
+          power: 0.84
         });
       }
       return;
@@ -728,7 +772,7 @@
           even: true, drag: 0.962, gravity: 58, trailLen: 6, colorFn: () => mainColor
         });
         if (stage < 2) {
-          setTimeout(() => {
+          scheduleShowTimer(() => {
             if (!document.hidden) burst(x + rand(-28, 28), y + rand(-22, 22), "lien_hoan", pick(PALETTES), power * 0.78, stage + 1);
           }, 260);
         }
@@ -1008,7 +1052,6 @@
           color: i % 2 === 0 ? "#ffe8b5" : "#ffbf5e",
           size: rand(1.1, 1.7),
           trailLen: 3,
-          twinkle: true,
           flicker: true
         });
       }
@@ -1023,7 +1066,7 @@
         embers: buildEvenEmbers(p.strokes, emberCap)
       });
       // Soft ambient golden glow behind portrait
-      addGlow(W * 0.5, place.visualCy, "#ffd884", place.radius * 1.12, 0.14);
+      addGlow(W * 0.5, place.visualCy, "#ffd884", place.radius * 1.05, 0.08);
     }, 340);
   }
 
@@ -1057,7 +1100,7 @@
   function rebuildPortraitsFromImages() {
     if (!loadedImages.length) return;
     const thr = Number(edgeSensitivity.value);
-    const raw = loadedImages.slice(0, 3).map((item) => {
+    const raw = loadedImages.slice(0, 8).map((item) => {
       const res = extractPortraitStrokes(item.img, thr);
       return { name: item.name, aspect: res.aspect, strokes: res.strokes };
     });
@@ -1066,8 +1109,10 @@
   }
 
   portraitInput.addEventListener("change", (e) => {
-    const files = Array.from(e.target.files || []).slice(0, 3);
-    if (!files.length) return;
+    const allFiles = Array.from(e.target.files || []);
+    if (!allFiles.length) return;
+    if (allFiles.length > 8) showToast("Chỉ lấy tối đa 8 ảnh chân dung đầu tiên.");
+    const files = allFiles.slice(0, 8);
     loadedImages = [];
     let pending = files.length;
     files.forEach((file) => {
@@ -1152,7 +1197,7 @@
     triggerSalvo(6);
     scheduleShowTimer(() => triggerSalvo(5), 1400);
     if (portraits.length) {
-      scheduleShowTimer(() => launchPortrait(portraitCursor++), 3200);
+      scheduleShowTimer(() => launchPortrait(portraitCursor++), 4800);
       lastPortraitTime = performance.now() + CFG.portraitIntervalMs;
     }
     AudioEngine.chimeTick(784);
@@ -1354,7 +1399,7 @@
 
       const frac = p.life / p.maxLife;
       let alpha = Math.pow(frac, 0.85);
-      if (p.strobe && Math.sin(tSec * 42 + i) < -0.1) alpha *= 0.15;
+      if (p.strobe && Math.sin(tSec * 42 + p.phase) < -0.1) alpha *= 0.15;
       else if (p.flicker && Math.random() < 0.16) alpha *= 0.4;
 
       const drawColor = (p.color2 && frac < 0.52) ? p.color2 : p.color;
@@ -1401,17 +1446,27 @@
       ctx.lineJoin = "round";
 
       // Soft warm outer contour halo (source-over keeps eyes & mouth razor clean)
-      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(alpha * 0.22).toFixed(3)})`;
-      ctx.lineWidth = 2.8;
+      ctx.strokeStyle = `rgba(${cr},${cg},${cb},${(alpha * 0.30).toFixed(3)})`;
+      ctx.lineWidth = 3.0;
       ctx.beginPath();
       const strokes = sh.data.strokes;
       for (let i = 0; i < strokes.length; i++) {
         const pts = strokes[i];
-        const limit = Math.max(1, Math.floor(pts.length * drawIn));
-        if (limit < 2) continue;
+        if (pts.length < 2) continue;
+        const maxSeg = pts.length - 1;
+        const prog = maxSeg * drawIn;
+        const fullSeg = Math.floor(prog);
+        const frac = prog - fullSeg;
         ctx.moveTo(sh.cx + pts[0][0] * sh.size, sh.cy + pts[0][1] * sh.size - driftY);
-        for (let k = 1; k < limit; k++) {
+        for (let k = 1; k <= Math.min(fullSeg, maxSeg); k++) {
           ctx.lineTo(sh.cx + pts[k][0] * sh.size, sh.cy + pts[k][1] * sh.size - driftY);
+        }
+        if (fullSeg < maxSeg && frac > 0.01) {
+          const p0 = pts[fullSeg];
+          const p1 = pts[fullSeg + 1];
+          const lx = p0[0] + (p1[0] - p0[0]) * frac;
+          const ly = p0[1] + (p1[1] - p0[1]) * frac;
+          ctx.lineTo(sh.cx + lx * sh.size, sh.cy + ly * sh.size - driftY);
         }
       }
       ctx.stroke();
@@ -1462,32 +1517,31 @@
       rctx.clearRect(0, 0, rw, rh);
       rctx.translate(0, rh);
       rctx.scale(1, -1);
-      // Sample sky from top to horizon into flipped buffer (clamped for Safari iOS)
-      const srcMaxH = Math.min(canvas.height, HORIZON_Y * DPR);
-      const srcY = Math.max(0, Math.min(canvas.height - 1, srcMaxH - Math.min(srcMaxH, waterH * 1.9 * DPR)));
+      // Sample sky from top to horizon into flipped buffer (integer-clamped for Safari iOS)
+      const srcMaxH = Math.min(canvas.height, Math.floor(HORIZON_Y * DPR));
+      const srcY = Math.max(0, Math.min(canvas.height - 1, Math.floor(srcMaxH - Math.min(srcMaxH, waterH * 1.9 * DPR))));
       const srcH = Math.max(1, Math.min(canvas.height - srcY, srcMaxH - srcY));
       if (canvas.width >= 1 && canvas.height >= 1 && rw >= 1 && rh >= 1 && srcH >= 1) {
         rctx.drawImage(canvas, 0, srcY, canvas.width, srcH, 0, 0, rw, rh);
       }
       rctx.restore();
 
-      // Draw rippled horizontal bands (clamp source rect <= rh for WebKit)
+      // Draw rippled horizontal bands (integer source rect & edge bleed to prevent side seams)
       ctx.save();
       ctx.globalAlpha = 0.42;
       const bands = isMobile() ? 22 : 34;
       const bandH = waterH / bands;
       const srcBandH = rh / bands;
       for (let b = 0; b < bands; b++) {
-        const sy = b * srcBandH;
-        const sh = Math.min(srcBandH + 0.5, rh - sy);
-        if (sh <= 0.1) continue;
+        const sy = Math.min(rh - 1, Math.floor(b * srcBandH));
+        const sh = Math.max(1, Math.min(rh - sy, Math.ceil(srcBandH)));
         const y = HORIZON_Y + b * bandH;
         const amp = 1.6 + (b / bands) * 5.2;
         const shift = Math.sin(wavePhase + b * 0.58) * amp;
         ctx.drawImage(
           reflectCanvas,
           0, sy, rw, sh,
-          shift, y, W, bandH + 0.8
+          shift - 8, y, W + 16, bandH + 0.8
         );
       }
       ctx.restore();
@@ -1513,10 +1567,25 @@
     // Auto firework scheduling
     if (autoShow && !document.hidden) {
       const inFinale = mode === "newyear" && now < finaleEndAt;
-      const interval = inFinale ? 460 : (mode === "newyear" ? CFG.autoShowIntervalMs * 0.88 : CFG.autoShowIntervalMs * 1.15);
-      if (now - lastLaunchTime >= interval && rockets.length < (inFinale ? 7 : 4)) {
+      const portraitActive = portraitShows.length > 0;
+      const interval = portraitActive
+        ? Math.max(CFG.autoShowIntervalMs * 1.45, 1600)
+        : (inFinale ? 460 : (mode === "newyear" ? CFG.autoShowIntervalMs * 0.88 : CFG.autoShowIntervalMs * 1.15));
+      if (now - lastLaunchTime >= interval && rockets.length < (portraitActive ? 2 : (inFinale ? 7 : 4))) {
         lastLaunchTime = now;
-        spawnRocket();
+        if (portraitActive) {
+          const leftSide = Math.random() < 0.5;
+          const sx = leftSide ? rand(W * 0.06, W * 0.19) : rand(W * 0.81, W * 0.94);
+          spawnRocket({
+            sx,
+            tx: sx + rand(-18, 18),
+            ty: rand(HORIZON_Y * 0.18, HORIZON_Y * 0.44),
+            type: pick(["cuc_vang", "mau_don", "lieu_ru", "nhap_nhay", "sao_tho"]),
+            power: 0.72
+          });
+        } else {
+          spawnRocket();
+        }
       }
       // Auto portrait scheduling
       if (CFG.portraitAutoShow && portraits.length && mode === "newyear" && now >= lastPortraitTime && portraitShows.length === 0) {
@@ -1573,15 +1642,23 @@
   });
 
   btnAudio.addEventListener("click", () => {
-    if (!audioUnlocked) {
+    const isSilent = !audioUnlocked || masterMuted || (!sfxEnabled && !bgmEnabled);
+    if (isSilent) {
       masterMuted = false;
+      if (!sfxEnabled && !bgmEnabled) {
+        sfxEnabled = true;
+        bgmEnabled = true;
+        chkSfx.checked = true;
+        chkBgm.checked = true;
+      }
       AudioEngine.unlock();
+      AudioEngine.syncBgmLoop();
       showToast("Đã bật âm thanh & nhạc Auld Lang Syne");
     } else {
-      masterMuted = !masterMuted;
+      masterMuted = true;
       updateAudioIcon();
       AudioEngine.syncBgmLoop();
-      showToast(masterMuted ? "Đã tắt âm thanh" : "Đã bật âm thanh");
+      showToast("Đã tắt âm thanh");
     }
     resetHudIdle();
   });
@@ -1599,25 +1676,78 @@
 
   btnSnap.addEventListener("click", () => {
     const out = document.createElement("canvas");
-    out.width = canvas.width; out.height = canvas.height;
+    out.width = canvas.width;
+    out.height = canvas.height;
     const octx = out.getContext("2d");
     octx.drawImage(canvas, 0, 0);
-    // Stamp minimalist New Year watermark if visible
-    octx.save();
-    octx.setTransform(DPR, 0, 0, DPR, 0, 0);
-    octx.textAlign = "center";
-    octx.fillStyle = "rgba(255, 232, 168, 0.92)";
-    octx.font = "300 42px -apple-system, sans-serif";
-    octx.fillText("2027", W * 0.5, 84);
-    octx.font = "400 18px -apple-system, sans-serif";
-    octx.fillText(CFG.newYearTitle, W * 0.5, 114);
-    octx.restore();
 
-    const a = document.createElement("a");
-    a.download = "PhaoHoa2027.png";
-    a.href = out.toDataURL("image/png");
-    a.click();
-    showToast("Đã lưu ảnh pháo hoa.");
+    if (!centerOverlay.classList.contains("text-hidden")) {
+      octx.save();
+      octx.setTransform(DPR, 0, 0, DPR, 0, 0);
+      octx.textAlign = "center";
+      octx.shadowColor = "rgba(0, 0, 0, 0.72)";
+      octx.shadowBlur = 14;
+      if (mode === "newyear") {
+        octx.fillStyle = "rgba(255, 232, 168, 0.94)";
+        octx.font = "200 42px -apple-system, sans-serif";
+        octx.fillText("2027", W * 0.5, 68);
+        octx.fillStyle = "rgba(255, 248, 234, 0.94)";
+        octx.font = "400 18px -apple-system, sans-serif";
+        octx.fillText(CFG.newYearTitle, W * 0.5, 96);
+        if (CFG.signature && CFG.signature.trim()) {
+          octx.fillStyle = "rgba(255, 224, 154, 0.9)";
+          octx.font = "italic 14px -apple-system, sans-serif";
+          octx.fillText(CFG.signature.trim(), W * 0.5, 118);
+        }
+      } else if (mode === "final10") {
+        octx.fillStyle = "rgba(255, 247, 226, 0.95)";
+        octx.font = "200 84px -apple-system, sans-serif";
+        octx.fillText(finalNumberEl.textContent || "", W * 0.5, 128);
+      } else {
+        octx.fillStyle = "rgba(255, 224, 154, 0.92)";
+        octx.font = "500 13px -apple-system, sans-serif";
+        octx.fillText(CFG.countdownLabel, W * 0.5, 62);
+        octx.fillStyle = "rgba(255, 250, 240, 0.95)";
+        octx.font = "300 32px -apple-system, sans-serif";
+        const clockText = `${daysEl.textContent} : ${hoursEl.textContent} : ${minutesEl.textContent} : ${secondsEl.textContent}`;
+        octx.fillText(clockText, W * 0.5, 102);
+      }
+      octx.restore();
+    }
+
+    const triggerDownload = (url) => {
+      const a = document.createElement("a");
+      a.download = "PhaoHoa2027.png";
+      a.href = url;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      showToast("Đã lưu ảnh pháo hoa.");
+    };
+
+    if (out.toBlob) {
+      out.toBlob((blob) => {
+        if (!blob) {
+          showToast("Không xuất được ảnh.");
+          return;
+        }
+        const fileName = "PhaoHoa2027.png";
+        if (isMobile() && navigator.share && navigator.canShare) {
+          try {
+            const file = new File([blob], fileName, { type: "image/png" });
+            if (navigator.canShare({ files: [file] })) {
+              navigator.share({ files: [file], title: CFG.newYearTitle }).catch(() => {});
+              return;
+            }
+          } catch (_) { /* fallback */ }
+        }
+        const url = URL.createObjectURL(blob);
+        triggerDownload(url);
+        setTimeout(() => URL.revokeObjectURL(url), 2500);
+      }, "image/png");
+    } else {
+      triggerDownload(out.toDataURL("image/png"));
+    }
   });
 
   chkAutoShow.checked = autoShow;
@@ -1644,10 +1774,14 @@
     AudioEngine.unlock();
     clearShowTimers();
     portraitShows.length = 0;
-    previewTargetMs = Date.now() + 10200;
+    previewTargetMs = Date.now() + 10000;
     lastFinalSec = -1;
-    mode = "countdown";
+    mode = "final10";
     centerOverlay.classList.remove("mode-newyear");
+    countdownView.classList.add("hidden");
+    newYearView.classList.add("hidden");
+    finalCountdownView.classList.remove("hidden");
+    updateClock(Date.now());
     drawer.classList.add("hidden");
     showToast("Bắt đầu đếm thử 10 giây tới giao thừa...");
   });
@@ -1663,19 +1797,35 @@
     portraitShows.length = 0;
     previewTargetMs = null;
     lastFinalSec = -1;
-    mode = "countdown";
-    centerOverlay.classList.remove("mode-newyear");
-    lastPortraitTime = performance.now() + 8000;
-    countdownView.classList.remove("hidden");
-    finalCountdownView.classList.add("hidden");
-    newYearView.classList.add("hidden");
-    updateClock(Date.now());
-    showToast("Đã quay về giờ thực 01/01/2027.");
+    if (Date.now() >= targetMs) {
+      mode = "newyear";
+      centerOverlay.classList.add("mode-newyear");
+      countdownView.classList.add("hidden");
+      finalCountdownView.classList.add("hidden");
+      newYearView.classList.remove("hidden");
+      finaleEndAt = 0;
+      lastPortraitTime = performance.now() + CFG.portraitIntervalMs;
+      showToast("Đã quay về giờ thực (đã qua 01/01/2027).");
+    } else {
+      mode = "countdown";
+      centerOverlay.classList.remove("mode-newyear");
+      countdownView.classList.remove("hidden");
+      finalCountdownView.classList.add("hidden");
+      newYearView.classList.add("hidden");
+      lastPortraitTime = performance.now() + 8000;
+      updateClock(Date.now());
+      showToast("Đã quay về giờ thực 01/01/2027.");
+    }
   });
 
   window.addEventListener("pointermove", resetHudIdle, { passive: true });
   document.addEventListener("visibilitychange", () => {
-    if (!document.hidden) lastFrameTime = performance.now();
+    if (!document.hidden) {
+      lastFrameTime = performance.now();
+      AudioEngine.resumeFromVisibility();
+    } else {
+      AudioEngine.syncBgmLoop();
+    }
   });
 
   // Init
@@ -1683,7 +1833,7 @@
   updateAudioIcon();
   resetHudIdle();
   // Fire 2 gentle opening shells so sky looks alive immediately
-  setTimeout(() => spawnRocket({ type: "vuong_mien", power: 0.92 }), 350);
-  setTimeout(() => spawnRocket({ type: "hoa_sen", power: 0.95 }), 950);
+  scheduleShowTimer(() => spawnRocket({ type: "vuong_mien", power: 0.92 }), 350);
+  scheduleShowTimer(() => spawnRocket({ type: "hoa_sen", power: 0.95 }), 950);
   requestAnimationFrame(frame);
 })();
