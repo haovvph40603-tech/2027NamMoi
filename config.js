@@ -1,5 +1,5 @@
 /* =========================================================
- * CẤU HÌNH TRANG ĐẾM NGƯỢC & PHÁO HOA NĂM MỚI 2027 (v6)
+ * CẤU HÌNH TRANG ĐẾM NGƯỢC & PHÁO HOA NĂM MỚI 2027 (v7)
  * Sửa trực tiếp các giá trị bên dưới rồi lưu lại là xong.
  * ========================================================= */
 window.APP_CONFIG = {
@@ -30,18 +30,19 @@ window.APP_CONFIG = {
   bgmDefaultOn: true,           // Cho phép phát nhạc sau khi người dùng chạm màn hình lần đầu
   sfxDefaultOn: true,           // Tiếng pháo nổ Web Audio tổng hợp
 
-  // Chế độ nhạc nền (mới ở v6):
-  // "countdown" -> giữ yên lặng trước 23:59:50, đúng 10s cuối mới nổi nhạc & cao trào
+  // Chế độ nhạc nền:
+  // "countdown" -> giữ yên lặng trước 10s cuối, rồi tự canh đúng mốc rơi điệp khúc vào 00:00
   // "always"    -> phát nhạc nền Web Audio ngay từ cú chạm đầu tiên (như bản v5)
   bgmMode: "countdown",
 
-  // File nhạc MP3/M4A tùy chọn (đặt cùng thư mục repo GitHub Pages, ví dụ "happy-new-year.mp3")
+  // File nhạc MP3/M4A mặc định đặt cùng thư mục gốc repo GitHub Pages
   // Để trống "" hoặc khi không tìm thấy file -> tự dùng nhạc mặc định (dâng nhịp 10s cuối + Auld Lang Syne)
-  countdownAudioSrc: "happy-new-year.mp3",
-  countdownAudioStartSec: 0,    // Giây bắt đầu phát (chỉnh để điệp khúc rơi chuẩn vào 00:00)
+  countdownAudioSrc: "happy-new-year.mp3?v=7",
+  countdownAudioStartSec: 0,    // Phát từ đầu file ("...Hey!" dẫn nhịp)
+  countdownDropSec: 1.6,        // Mốc giây trong file phải rơi ĐÚNG 00:00:00 ("Happy New Year!")
   countdownAudioVolume: 0.92,   // Âm lượng trên PC/Android (iOS Safari dùng nút âm lượng máy)
-  countdownAudioFadeInMs: 900,  // Mềm tiếng lúc mới nổi ở giây 10 (PC/Android)
-  countdownAudioLoop: true,     // Lặp lại khi hết bài
+  countdownAudioFadeInMs: 200,  // Fade ngắn để không nuốt câu điệp khúc lúc 00:00
+  countdownAudioLoop: true,     // Đổi thành false nếu không muốn lặp cụt ở 60.029s
 
   // Tự ẩn thanh điều khiển sau X ms không chạm để bầu trời sạch đẹp
   hudAutoHideMs: 4200

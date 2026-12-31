@@ -20,10 +20,11 @@
     bgmDefaultOn: true,
     sfxDefaultOn: true,
     bgmMode: "countdown",
-    countdownAudioSrc: "happy-new-year.mp3",
+    countdownAudioSrc: "happy-new-year.mp3?v=7",
     countdownAudioStartSec: 0,
+    countdownDropSec: 1.6,
     countdownAudioVolume: 0.92,
-    countdownAudioFadeInMs: 900,
+    countdownAudioFadeInMs: 200,
     countdownAudioLoop: true,
     hudAutoHideMs: 4200
   }, window.APP_CONFIG || {});
@@ -84,6 +85,7 @@
   const bgmFileInput = document.getElementById("bgmFileInput");
   const bgmStatus = document.getElementById("bgmStatus");
   const bgmStartSecInput = document.getElementById("bgmStartSec");
+  const bgmDropSecInput = document.getElementById("bgmDropSec");
   const btnTestBgm = document.getElementById("btnTestBgm");
   const btnStopBgm = document.getElementById("btnStopBgm");
   const btnClearBgm = document.getElementById("btnClearBgm");
@@ -137,7 +139,10 @@
   const maxParticles = () => isMobile() ? CFG.maxParticlesMobile : CFG.maxParticlesDesktop;
 
   const targetMs = new Date(CFG.targetDate).getTime();
-  let previewTargetMs = null;
+  const testSecParam = Number(new URLSearchParams(window.location.search).get("testSec"));
+  let previewTargetMs = (Number.isFinite(testSecParam) && testSecParam > 0)
+    ? (Date.now() + testSecParam * 1000)
+    : null;
   let mode = "countdown"; // "countdown" | "final10" | "newyear"
   let lastFinalSec = -1;
   let finaleEndAt = 0;
@@ -253,6 +258,7 @@
   // ---------- WEB AUDIO ENGINE (SFX + AULD LANG SYNE) ----------
   let bgmCountdownOnly = CFG.bgmMode !== "always";
   let bgmStartSec = Math.max(0, Number(CFG.countdownAudioStartSec) || 0);
+  let bgmDropSec = Math.max(0, Number(CFG.countdownDropSec) || 0);
 
   const AudioEngine = (() => {
     let ac = null;
@@ -267,11 +273,32 @@
     let customIsLocal = false;
     let localObjUrl = null;
     let customPrimed = false;
+    let customPrimingInFlight = false;
+    let customLoadToken = 0;
     let customActiveForSession = false;
     let customPreviewing = false;
+    let userStoppedBgmInSession = false;
     let pendingSeekSec = null;
     let fadeInterval = null;
     let newYearDelayedStart = null;
+    let lastSyncAt = 0;
+
+    function getLiveDiffMs() {
+      const activeTarget = previewTargetMs ?? targetMs;
+      return activeTarget - Date.now();
+    }
+
+    function computeDesiredTrackSec(diffMs) {
+      const remainSec = diffMs / 1000;
+      if (bgmDropSec > bgmStartSec) {
+        return bgmDropSec - remainSec;
+      }
+      return bgmStartSec + Math.max(0, 10 - remainSec);
+    }
+
+    function displayAudioName(name) {
+      return String(name || "").split("?")[0];
+    }
 
     // Auld Lang Syne melody (MIDI notes, beats) — F Major public domain fallback
     const AULD = [
@@ -344,14 +371,18 @@
 
     function updateBgmStatusUI() {
       if (!bgmStatus) return;
+      const cleanName = displayAudioName(customName);
       if (customStatus === "ready") {
-        bgmStatus.textContent = `Đã sẵn sàng: ${customName}${customIsLocal ? " (tạm trên máy)" : ""}. Bắt đầu từ giây ${bgmStartSec}.`;
+        const modeText = bgmDropSec > bgmStartSec
+          ? `Canh mốc ${bgmDropSec}s đúng 00:00 (tự vào khi còn ${(bgmDropSec - bgmStartSec).toFixed(1)}s).`
+          : `Bắt đầu từ giây ${bgmStartSec}.`;
+        bgmStatus.textContent = `Đã sẵn sàng: ${cleanName}${customIsLocal ? " (tạm trên máy)" : ""}. ${modeText}`;
       } else if (customStatus === "loading") {
-        bgmStatus.textContent = `Đang nạp: ${customName}...`;
+        bgmStatus.textContent = `Đang nạp: ${cleanName}...`;
       } else if (customStatus === "missing") {
-        bgmStatus.textContent = `Chưa thấy file "${customName}" — dùng nhạc mặc định (dâng nhịp 10s cuối + Auld Lang Syne).`;
+        bgmStatus.textContent = `Chưa thấy file "${cleanName}" — dùng nhạc mặc định (dâng nhịp 10s cuối + Auld Lang Syne).`;
       } else if (customStatus === "error") {
-        bgmStatus.textContent = `Không phát được "${customName}" — đã chuyển sang nhạc mặc định.`;
+        bgmStatus.textContent = `Không phát được "${cleanName}" — đã chuyển sang nhạc mặc định.`;
       } else {
         bgmStatus.textContent = "Đang dùng nhạc mặc định (dâng nhịp 10s cuối + Auld Lang Syne).";
       }
@@ -364,15 +395,26 @@
       finalAudioHint.classList.toggle("hidden", !needTap);
     }
 
-    function seekAudioSafe(sec) {
+    function seekAudioSafe(sec, force = false) {
       if (!countdownAudio) return;
       let target = Math.max(0, Number(sec) || 0);
       if (countdownAudio.readyState >= 1) {
         const dur = countdownAudio.duration;
         if (Number.isFinite(dur) && dur > 0.2) {
-          target = countdownAudio.loop ? (target % dur) : Math.min(target, dur - 0.15);
+          if (countdownAudio.loop) {
+            target = ((target % dur) + dur) % dur;
+          } else if (target >= dur - 0.1) {
+            stopCustom(false);
+            return;
+          }
         }
-        try { countdownAudio.currentTime = target; } catch (_) {}
+        const delta = Math.abs(countdownAudio.currentTime - target);
+        const wrapDelta = (countdownAudio.loop && Number.isFinite(dur) && dur > 0.2)
+          ? Math.min(delta, dur - delta)
+          : delta;
+        if (force || wrapDelta > 0.35) {
+          try { countdownAudio.currentTime = target; } catch (_) {}
+        }
         pendingSeekSec = null;
       } else {
         pendingSeekSec = target;
@@ -409,7 +451,10 @@
     function shouldCustomPlayNow() {
       if (!shouldBgmPlayNow() || !hasCustomTrack()) return false;
       if (customPreviewing) return true;
-      if (mode === "final10" || mode === "newyear") return true;
+      if (userStoppedBgmInSession) return false;
+      if (mode === "final10" || mode === "newyear") {
+        return computeDesiredTrackSec(getLiveDiffMs()) >= bgmStartSec;
+      }
       return false;
     }
 
@@ -419,9 +464,12 @@
         URL.revokeObjectURL(localObjUrl);
         localObjUrl = null;
       }
+      customLoadToken++;
       customPrimed = false;
+      customPrimingInFlight = false;
       customActiveForSession = false;
       customPreviewing = false;
+      userStoppedBgmInSession = false;
       pendingSeekSec = null;
       const cleanSrc = (src || "").trim();
       if (!countdownAudio || !cleanSrc) {
@@ -451,7 +499,7 @@
       customPreviewing = false;
       if (countdownAudio) {
         countdownAudio.pause();
-        if (rewind) seekAudioSafe(bgmStartSec);
+        if (rewind) seekAudioSafe(bgmStartSec, true);
       }
       if (rewind) customActiveForSession = false;
     }
@@ -460,7 +508,7 @@
       if (!countdownAudio || !hasCustomTrack()) return false;
       countdownAudio.muted = false;
       if (seekToSec !== null && seekToSec !== undefined) {
-        seekAudioSafe(seekToSec);
+        seekAudioSafe(seekToSec, true);
       }
       applyFadeIn(fadeMs);
       const p = countdownAudio.play();
@@ -483,21 +531,31 @@
     }
 
     function primeCustomAudio() {
-      if (!countdownAudio || !hasCustomTrack() || customPrimed) return;
+      if (!countdownAudio || !hasCustomTrack() || customPrimed || customPrimingInFlight) return;
       if (shouldCustomPlayNow() || customPreviewing) return;
+      const token = customLoadToken;
+      customPrimingInFlight = true;
       countdownAudio.muted = true;
       const p = countdownAudio.play();
       if (p && typeof p.then === "function") {
         p.then(() => {
+          if (token !== customLoadToken) return;
+          customPrimingInFlight = false;
           customPrimed = true;
-          if (!shouldCustomPlayNow() && !customPreviewing) {
-            countdownAudio.pause();
-            seekAudioSafe(bgmStartSec);
-          }
           countdownAudio.muted = masterMuted || !bgmEnabled;
+          if (shouldCustomPlayNow() && !customPreviewing) {
+            syncCountdownTimeline(getLiveDiffMs(), { force: true });
+          } else if (!customPreviewing) {
+            countdownAudio.pause();
+            seekAudioSafe(bgmStartSec, true);
+          }
         }).catch(() => {
+          if (token !== customLoadToken) return;
+          customPrimingInFlight = false;
           countdownAudio.muted = masterMuted || !bgmEnabled;
         });
+      } else {
+        customPrimingInFlight = false;
       }
     }
 
@@ -505,10 +563,12 @@
     if (countdownAudio) {
       countdownAudio.addEventListener("loadedmetadata", () => {
         if (customStatus === "loading") customStatus = "ready";
-        if (pendingSeekSec !== null) {
-          seekAudioSafe(pendingSeekSec);
+        if (customActiveForSession && (mode === "final10" || mode === "newyear") && !customPreviewing) {
+          seekAudioSafe(computeDesiredTrackSec(getLiveDiffMs()), true);
+        } else if (pendingSeekSec !== null) {
+          seekAudioSafe(pendingSeekSec, true);
         } else if (!isCustomPlayingNow() && !customActiveForSession) {
-          seekAudioSafe(bgmStartSec);
+          seekAudioSafe(bgmStartSec, true);
         }
         updateBgmStatusUI();
       });
@@ -665,10 +725,14 @@
       const entry = SWELL_CHORDS[secLeft];
       if (!entry) return;
       const [notes, tickPitch] = entry;
-      const customActive = isCustomPlayingNow() || (hasCustomTrack() && customActiveForSession);
-      // Always give crisp gentle countdown tick; when custom MP3 is playing skip synth chord to avoid clashing
-      chimeTick(tickPitch, customActive ? 0.36 : 0.92);
-      if (customActive) return;
+      const customKnown = hasCustomTrack();
+      const customPlaying = isCustomPlayingNow() || (customKnown && customActiveForSession);
+      if (customPlaying) return;
+      if (customKnown) {
+        chimeTick(880, 0.32); // Tick trung tính (A5) chờ MP3 vào đúng mốc rơi
+        return;
+      }
+      chimeTick(tickPitch, 0.92);
 
       const now = ac.currentTime;
       const level = 0.022 + (10 - secLeft) * 0.0042;
@@ -749,11 +813,43 @@
       bgmTimer = setTimeout(playBgmNote, beats * beatMs);
     }
 
+    function syncCountdownTimeline(diffMs, { force = false } = {}) {
+      if (!hasCustomTrack() || customPreviewing || userStoppedBgmInSession) return;
+      if (!audioUnlocked || masterMuted || !bgmEnabled || document.hidden) return;
+      if (customPrimingInFlight) return;
+      const now = performance.now();
+      if (!force && now - lastSyncAt < 180) return;
+      lastSyncAt = now;
+
+      const desired = computeDesiredTrackSec(diffMs);
+      if (desired < bgmStartSec) {
+        if (!countdownAudio.paused) countdownAudio.pause();
+        customActiveForSession = false;
+        return;
+      }
+
+      const dur = countdownAudio.duration;
+      if (!countdownAudio.loop && Number.isFinite(dur) && dur > 0.2 && desired >= dur - 0.1) {
+        if (!countdownAudio.paused) countdownAudio.pause();
+        return;
+      }
+
+      clearSynthTimers();
+      const justStarting = !customActiveForSession || countdownAudio.paused;
+      customActiveForSession = true;
+      if (justStarting) {
+        const fadeMs = desired > bgmStartSec + 1.0 ? 0 : Math.min(250, Number(CFG.countdownAudioFadeInMs) || 0);
+        playCustomSafe(desired, fadeMs);
+      } else {
+        seekAudioSafe(desired, false);
+      }
+    }
+
     function syncBgmLoop(forceRestart = false) {
       updateAutoplayHint();
       if (!audioUnlocked || masterMuted || !bgmEnabled || document.hidden) {
         clearSynthTimers();
-        if (countdownAudio && !countdownAudio.paused) countdownAudio.pause();
+        if (countdownAudio && !countdownAudio.paused && !customPrimingInFlight) countdownAudio.pause();
         return;
       }
 
@@ -766,14 +862,12 @@
       if (mode === "final10") {
         if (hasCustomTrack()) {
           clearSynthTimers();
-          if (forceRestart || !customActiveForSession) {
-            customActiveForSession = true;
-            const activeTarget = previewTargetMs ?? targetMs;
-            const elapsed = Math.max(0, (10000 - Math.max(0, activeTarget - Date.now())) / 1000);
-            playCustomSafe(bgmStartSec + elapsed, elapsed > 1.2 ? 0 : CFG.countdownAudioFadeInMs);
-          } else if (countdownAudio.paused) {
-            playCustomSafe(null, 0);
+          if (forceRestart) {
+            userStoppedBgmInSession = false;
+            customActiveForSession = false;
+            if (countdownAudio && !countdownAudio.paused && !customPrimingInFlight) countdownAudio.pause();
           }
+          syncCountdownTimeline(getLiveDiffMs(), { force: true });
           return;
         }
         // Fallback Web Audio in final10: if countdown-only, let countdownSwell carry 10..1 and drop Auld Lang Syne at 00:00
@@ -784,17 +878,17 @@
       } else if (mode === "newyear") {
         if (hasCustomTrack()) {
           clearSynthTimers();
-          if (forceRestart || !customActiveForSession) {
-            customActiveForSession = true;
-            playCustomSafe(bgmStartSec, CFG.countdownAudioFadeInMs);
-          } else if (countdownAudio.paused) {
-            playCustomSafe(null, 0);
+          if (forceRestart) {
+            userStoppedBgmInSession = false;
+            customActiveForSession = false;
+            if (countdownAudio && !countdownAudio.paused && !customPrimingInFlight) countdownAudio.pause();
           }
+          syncCountdownTimeline(getLiveDiffMs(), { force: true });
           return;
         }
       } else {
         // mode === "countdown"
-        if (countdownAudio && !countdownAudio.paused) countdownAudio.pause();
+        if (countdownAudio && !countdownAudio.paused && !customPrimingInFlight) countdownAudio.pause();
         if (bgmCountdownOnly) {
           clearSynthTimers();
           return;
@@ -817,13 +911,13 @@
         noteIndex = 0;
         customActiveForSession = false;
         customPreviewing = false;
+        userStoppedBgmInSession = false;
+        if (countdownAudio && !countdownAudio.paused && !customPrimingInFlight) countdownAudio.pause();
       }
       updateAutoplayHint();
       if (!audioUnlocked || masterMuted || !bgmEnabled) return;
       if (hasCustomTrack()) {
-        clearSynthTimers();
-        customActiveForSession = true;
-        playCustomSafe(bgmStartSec + Math.max(0, elapsedSec), elapsedSec > 1.2 ? 0 : CFG.countdownAudioFadeInMs);
+        syncCountdownTimeline(getLiveDiffMs(), { force: true });
       } else if (!bgmCountdownOnly && bgmTimer === null) {
         bgmTimer = setTimeout(playBgmNote, 200);
       }
@@ -834,11 +928,7 @@
       if (!audioUnlocked || masterMuted || !bgmEnabled) return;
       if (hasCustomTrack()) {
         clearSynthTimers();
-        if (!customActiveForSession || countdownAudio.paused) {
-          customActiveForSession = true;
-          playCustomSafe(bgmStartSec, CFG.countdownAudioFadeInMs);
-        }
-        chimeTick(784, 0.35);
+        syncCountdownTimeline(getLiveDiffMs(), { force: true });
         return;
       }
       newYearFanfare();
@@ -855,6 +945,7 @@
     function stopAllForReset() {
       clearSynthTimers();
       noteIndex = 0;
+      userStoppedBgmInSession = false;
       stopCustom(true);
       updateAutoplayHint();
     }
@@ -863,6 +954,7 @@
       unlock({ skipPrime: true, skipSync: true });
       masterMuted = false;
       bgmEnabled = true;
+      userStoppedBgmInSession = false;
       if (chkBgm) chkBgm.checked = true;
       updateAudioIcon();
       if (hasCustomTrack()) {
@@ -870,7 +962,7 @@
         customPreviewing = true;
         customActiveForSession = false;
         playCustomSafe(bgmStartSec, 0);
-        showToast(`Đang nghe thử: ${customName}`);
+        showToast(`Đang nghe thử: ${displayAudioName(customName)}`);
       } else {
         customPreviewing = false;
         clearSynthTimers();
@@ -885,6 +977,9 @@
     }
 
     function stopPreview() {
+      if (mode === "final10" || mode === "newyear") {
+        userStoppedBgmInSession = true;
+      }
       stopCustom(true);
       clearSynthTimers();
       showToast("Đã dừng nhạc.");
@@ -897,10 +992,10 @@
       syncBgmLoop();
     }
 
-    // Boot configured optional MP3 (e.g. "happy-new-year.mp3")
+    // Boot configured optional MP3 (e.g. "happy-new-year.mp3?v=7")
     if (CFG.countdownAudioSrc && String(CFG.countdownAudioSrc).trim()) {
       const cfgSrc = String(CFG.countdownAudioSrc).trim();
-      loadCustomSource(cfgSrc, cfgSrc, false);
+      loadCustomSource(cfgSrc, displayAudioName(cfgSrc), false);
     } else {
       updateBgmStatusUI();
     }
@@ -912,6 +1007,7 @@
       crackle,
       chimeTick,
       countdownSwell,
+      syncCountdownTimeline,
       syncBgmLoop,
       startCountdownTrack,
       onNewYearStart,
@@ -923,8 +1019,9 @@
       isCustomPlayingNow,
       updateBgmStatusUI,
       updateAutoplayHint,
+      clearUserStop: () => { userStoppedBgmInSession = false; },
       seekStart: () => {
-        if (!isCustomPlayingNow() && !customActiveForSession) seekAudioSafe(bgmStartSec);
+        if (!isCustomPlayingNow() && !customActiveForSession) seekAudioSafe(bgmStartSec, true);
       },
       resumeFromVisibility
     };
@@ -1688,7 +1785,11 @@
     const diff = activeTarget - nowMs;
 
     if (diff <= 0) {
-      if (mode !== "newyear") enterNewYearMode();
+      if (mode !== "newyear") {
+        enterNewYearMode();
+      } else {
+        AudioEngine.syncCountdownTimeline(diff);
+      }
       return;
     }
 
@@ -1702,6 +1803,8 @@
         finalCountdownView.classList.remove("hidden");
         const elapsed = Math.max(0, (10000 - diff) / 1000);
         AudioEngine.startCountdownTrack(elapsed, { forceRestart: false });
+      } else {
+        AudioEngine.syncCountdownTimeline(diff);
       }
       if (totalSec !== lastFinalSec) {
         lastFinalSec = totalSec;
@@ -2118,7 +2221,10 @@
     const firstUnlock = !audioUnlocked;
     AudioEngine.unlock();
     if (firstUnlock && bgmCountdownOnly && mode === "countdown" && bgmEnabled && !masterMuted) {
-      showToast("Đã sẵn sàng âm thanh — nhạc sẽ tự nổi ở 10 giây cuối.");
+      const waitLabel = (AudioEngine.hasCustomTrack() && bgmDropSec > bgmStartSec)
+        ? `tự vào khi còn ${(bgmDropSec - bgmStartSec).toFixed(1)}s để điệp khúc rơi đúng 00:00.`
+        : "tự nổi ở 10 giây cuối.";
+      showToast(`Đã sẵn sàng âm thanh — nhạc sẽ ${waitLabel}`);
     }
     resetHudIdle();
     const rect = canvas.getBoundingClientRect();
@@ -2137,6 +2243,7 @@
         chkSfx.checked = true;
         chkBgm.checked = true;
       }
+      AudioEngine.clearUserStop();
       AudioEngine.unlock();
       AudioEngine.syncBgmLoop();
       const waitMsg = (bgmCountdownOnly && mode === "countdown")
@@ -2251,6 +2358,7 @@
   });
   chkBgm.addEventListener("change", () => {
     bgmEnabled = chkBgm.checked;
+    if (bgmEnabled) AudioEngine.clearUserStop();
     updateAudioIcon();
     AudioEngine.syncBgmLoop();
   });
@@ -2277,6 +2385,17 @@
       bgmStartSecInput.value = String(bgmStartSec);
       AudioEngine.seekStart();
       AudioEngine.updateBgmStatusUI();
+      if (mode === "final10" || mode === "newyear") AudioEngine.syncBgmLoop(true);
+    });
+  }
+
+  if (bgmDropSecInput) {
+    bgmDropSecInput.value = String(bgmDropSec);
+    bgmDropSecInput.addEventListener("change", () => {
+      bgmDropSec = Math.max(0, Math.min(600, Number(bgmDropSecInput.value) || 0));
+      bgmDropSecInput.value = String(bgmDropSec);
+      AudioEngine.updateBgmStatusUI();
+      if (mode === "final10" || mode === "newyear") AudioEngine.syncBgmLoop(true);
     });
   }
 
@@ -2302,7 +2421,7 @@
   if (btnClearBgm) {
     btnClearBgm.addEventListener("click", () => {
       const cfgSrc = CFG.countdownAudioSrc ? String(CFG.countdownAudioSrc).trim() : "";
-      AudioEngine.loadCustomSource(cfgSrc, cfgSrc, false);
+      AudioEngine.loadCustomSource(cfgSrc, cfgSrc.split("?")[0], false);
       showToast("Đã bỏ file chọn tạm.");
     });
   }
@@ -2317,7 +2436,7 @@
     countdownView.classList.add("hidden");
     newYearView.classList.add("hidden");
     finalCountdownView.classList.remove("hidden");
-    AudioEngine.unlock({ skipPrime: true, skipSync: true });
+    AudioEngine.unlock({ skipPrime: false, skipSync: true });
     AudioEngine.startCountdownTrack(0, { forceRestart: true });
     updateClock(Date.now());
     drawer.classList.add("hidden");

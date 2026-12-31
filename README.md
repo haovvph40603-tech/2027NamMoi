@@ -1,22 +1,26 @@
-# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v6)
+# Pháo Hoa Đếm Ngược Năm Mới 2027 (Bản v7)
 
-Nâng cấp phần **nhạc nổi đúng lúc 10 giây đếm ngược**, giữ nguyên 100% 3 chân dung nét mảnh (397 nét) từ bản v3/v5 và toàn bộ bản vá âm thanh, mặt hồ, chụp ảnh, UI mobile.
+Đã gắn sẵn file nhạc `happy-new-year.mp3` (MPEG1 Layer III, 44.1 kHz, CBR 320 kbps, 60.029s) và vá toàn bộ phần đồng bộ mốc rơi điệp khúc, chống chỏi tông và chống chặn Autoplay trên iPhone/Safari.
 
-## Điểm mới ở bản v6
-1. **Nhạc chỉ nổi từ 10 giây cuối (`bgmMode: "countdown"`):** trước `23:59:50` bầu trời yên tĩnh (vẫn có tiếng pháo khi chạm), đến đúng 10s cuối nhạc tự dâng lên. Có thể gạt tắt trong menu `☰` nếu muốn nghe nền liên tục như v5.
-2. **Hỗ trợ phát file nhạc riêng (`happy-new-year.mp3`):**
-   - Không kèm MP3 bản quyền sẵn trong ZIP.
-   - Đặt file `happy-new-year.mp3` cùng thư mục với `index.html` trên GitHub Pages, hoặc bấm **Chọn file nhạc (.mp3 / .m4a)** trong menu `☰` để nạp tạm nghe thử trên máy.
-   - Chỉnh `countdownAudioStartSec` (hoặc ô **Bắt đầu từ giây** trong menu) để câu điệp khúc *"Happy New Year"* rơi chuẩn vào giây `00:00`.
-3. **Nhạc mặc định không lo thiếu file:** nếu chưa có `happy-new-year.mp3`, web tự phát **hợp âm dâng nhịp 10s cuối (giọng F trưởng)** -> bùng chord chào năm mới -> nối thẳng vào **`Auld Lang Syne`** ở `00:00` (không bao giờ phát chồng 2 bài lên nhau).
-4. **Hạn chế bị chặn Autoplay trên iPhone/Safari:** tự mồi quyền `<audio>` từ cú chạm đầu tiên; nếu tới `23:59:50` vẫn chưa chạm lần nào thì hiện gợi ý **"Chạm màn hình để bật nhạc!"** ngay dưới số đếm ngược để bấm bù giây chính xác.
+## Điểm mới ở bản v7
+1. **Canh rơi điệp khúc chuẩn `00:00:00` (`countdownDropSec: 1.6`):**
+   - `10 → 2`: đánh tiếng tick trung tính (A5) chờ nhạc, không đánh hợp âm F trưởng để khỏi chỏi tông với *Happy New Year*.
+   - Đúng còn **`1.6s`** (`23:59:58.4`): `happy-new-year.mp3` tự phát từ `0.0s` (`"...Hey!"`).
+   - Đúng **`00:00:00`**: đoạn cao trào **`"Happy New Year!"`** (`1.6s` trong file) nổ đồng thời với pháo hoa.
+   - Có sẵn ô **`Mốc rơi vào 00:00 (giây)`** trong menu `☰` để tinh chỉnh trực tiếp theo tai nếu cần, sau đó chốt ngược lại vào `config.js`.
+2. **Tự đồng bộ lại khi mở trễ / reload / khóa màn hình:** dùng `syncCountdownTimeline()` bám sát giờ thật (ngưỡng bù lệch > `0.35s`), tránh lặp cụt hoặc lệch tiếng.
+3. **Vá lỗi Safari iOS `skipPrime` & race condition:** mồi quyền `<audio>` đúng lúc ngay khi bấm **Đếm thử 10s** hoặc chạm bầu trời lần đầu.
+4. **Nút Dừng hoạt động thật:** bấm **Dừng** trong menu khi đang đếm 10s hoặc sau 00:00 sẽ không tự phát lại sau 180ms.
+5. **Hỗ trợ test nhanh bằng URL:** mở kèm `?v=7&testSec=12` (12 giây trước giao thừa), `?v=7&testSec=4`, hoặc `?v=7&testSec=1`.
 
 ## Cách đưa lên GitHub Pages
-Upload đè đủ **6 file ở thư mục gốc ZIP**:
-`index.html`, `style.css`, `config.js`, `portraits_data.js`, `app.js`, `README.md`.
-(Tùy chọn: nếu muốn nhạc riêng khi gửi link cho người khác, upload thêm file MP3 trùng tên với `countdownAudioSrc` trong `config.js` cùng thư mục gốc.)
-Mở lại trên iPhone/Safari kèm `?v=6` để bỏ cache cũ.
+Upload đè đủ **7 file ở thư mục gốc ZIP**:
+`index.html`, `style.css`, `config.js`, `portraits_data.js`, `app.js`, `README.md`, `happy-new-year.mp3`.
 
-## Lưu ý thực tế trước giao thừa
-- Trên iPhone/Safari, bắt buộc **chạm màn hình ít nhất 1 lần trước 23:59:50** (để loa đổi sang `🔊`) thì trình duyệt mới cho tự phát nhạc lúc vào 10s cuối.
-- `countdownAudioVolume` và fade-in chỉ có tác dụng trên PC/Android vì iOS Safari khóa quyền chỉnh volume bằng code (âm lượng lấy theo nút cứng trên iPhone).
+(Lưu ý: file nhạc thương mại nếu đặt trên repo GitHub Pages công khai có thể chịu rủi ro gỡ/DMCA tùy chính sách, nên tự cân nhắc khi dùng lâu dài.)
+
+## Kiểm tra trước giờ giao thừa trên iPhone/Safari
+1. Mở link kèm `?v=7&testSec=12` để bỏ cache cũ và giả lập đếm 12 giây.
+2. Chạm màn hình **1 lần** ngay khi mở (loa đổi sang `🔊`) để Safari mở khóa âm thanh.
+3. Nếu thấy `"Happy New Year!"` vào sớm/muộn chút đỉnh, chỉnh ô **Mốc rơi vào 00:00 (giây)** (±0.2–0.5s) rồi sửa `countdownDropSec` trong `config.js`.
+4. `countdownAudioLoop` đang để `true` (để người mở link sau 00:01 vẫn có nhạc). Nếu muốn nhạc phát hết 1 lượt 60.029s rồi tắt (tránh nối lặp giữa câu), đổi thành `false` trong `config.js`.

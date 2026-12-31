@@ -8,7 +8,7 @@
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
   <meta name="theme-color" content="#04060d">
   <title>Chúc mừng năm mới 2027</title>
-  <link rel="stylesheet" href="style.css?v=6">
+  <link rel="stylesheet" href="style.css?v=7">
 </head>
 <body>
   <canvas id="skyCanvas" aria-label="Bầu trời pháo hoa mừng năm mới 2027"></canvas>
@@ -111,7 +111,7 @@
         <input type="checkbox" id="chkBgmCountdownOnly" checked>
       </div>
       <p class="drawer-note">
-        Không kèm MP3 bản quyền. Đặt file <code>happy-new-year.mp3</code> cùng thư mục repo, hoặc chọn file tạm từ máy để thử ngay.
+        Đã gắn sẵn <code>happy-new-year.mp3</code> (canh rơi đúng mốc <code>1.6s</code> lúc <code>00:00</code>). Có thể chọn file tạm từ máy để thử bài khác.
       </p>
       <label class="file-btn">
         Chọn file nhạc (.mp3 / .m4a)
@@ -121,6 +121,10 @@
       <div class="inline-field">
         <label for="bgmStartSec">Bắt đầu từ giây:</label>
         <input type="number" id="bgmStartSec" min="0" max="600" step="0.5" value="0">
+      </div>
+      <div class="inline-field">
+        <label for="bgmDropSec">Mốc rơi vào 00:00 (giây):</label>
+        <input type="number" id="bgmDropSec" min="0" max="600" step="0.1" value="1.6">
       </div>
       <div class="btn-row" style="margin-top:8px;">
         <button id="btnTestBgm" class="chip-btn primary" type="button">Nghe thử nhạc</button>
@@ -160,8 +164,8 @@
   <div id="toast" class="toast hidden" role="status"></div>
   <audio id="countdownAudio" preload="auto" playsinline></audio>
 
-  <script src="config.js?v=6"></script>
-  <script src="portraits_data.js?v=6"></script>
-  <script src="app.js?v=6"></script>
+  <script src="config.js?v=7"></script>
+  <script src="portraits_data.js?v=7"></script>
+  <script src="app.js?v=7"></script>
 </body>
 </html>
